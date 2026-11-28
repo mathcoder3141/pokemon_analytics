@@ -46,7 +46,7 @@ penultimate as (
             '$.name'
         ) as defending_type_name
     from relations,
-        unnest(json_transform(relation_list, '["JSON"]')) as je(value)
+        unnest(json_transform(relation_list, '["JSON"]')) as je (value)
 
 ),
 

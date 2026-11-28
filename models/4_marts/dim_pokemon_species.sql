@@ -29,7 +29,7 @@ pokemon_forms as (
         species_id,
         count(pokemon_id) as num_forms
     from pokemon_species
-    group by 1
+    {{ dbt_utils.group_by(n=1) }}
 )
 
 select

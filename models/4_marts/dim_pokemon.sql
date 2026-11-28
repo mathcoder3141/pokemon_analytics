@@ -1,8 +1,8 @@
-select 
+select
     pokemon_id,
-    "name",
+    name,
     base_experience,
     species_id,
     height,
-    "weight"
+    weight
 from {{ ref('stg_pokemon') }}

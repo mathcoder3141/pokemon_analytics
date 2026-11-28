@@ -1,9 +1,4 @@
-
---     base_stat
---     effort
--- }
-
-with 
+with
 
 src as (
 
@@ -20,11 +15,6 @@ final as (
     select
         pokemon_id,
         stat_id,
-        
-        json_extract_string(
-            stat_json,
-            '$.stat.name'
-        ) as stat_name,
 
         cast(
             json_extract(
@@ -32,7 +22,7 @@ final as (
                 '$.base_stat'
             ) as integer
         ) as base_stat,
-        
+
         cast(
             json_extract(
                 stat_json,
@@ -40,11 +30,15 @@ final as (
             ) as integer
         ) as effort,
 
+        json_extract_string(
+            stat_json,
+            '$.stat.name'
+        ) as stat_name,
 
         json_extract_string(
             stat_json,
             '$.stat.url'
-        ) as stat_url,
+        ) as stat_url
     from src
 
 )
