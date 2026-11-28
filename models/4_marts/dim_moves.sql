@@ -1,4 +1,4 @@
-select 
+select
     move_id,
     move_type_id,
     move_name,
@@ -7,4 +7,4 @@ select
     move_power_points,
     move_power,
     damage_class_name
-from {{ ref('stg_moves') }} 
+from {{ ref('stg_moves') }}

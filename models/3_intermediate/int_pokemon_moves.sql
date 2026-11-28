@@ -1,4 +1,4 @@
-with 
+with
 
 raw_pokemon_moves as (
 
@@ -7,16 +7,11 @@ raw_pokemon_moves as (
 ),
 
 version_group_details as (
-    
-    select 
+
+    select
 
         raw_pokemon_moves.pokemon_id,
         raw_pokemon_moves.move_id,
-
-        json_extract_string(
-            version_group.value,
-            '$.move_learn_method.name'
-        ) as learn_method,
 
         cast(
             json_extract(
@@ -27,14 +22,19 @@ version_group_details as (
 
         json_extract_string(
             version_group.value,
+            '$.move_learn_method.name'
+        ) as learn_method,
+
+        json_extract_string(
+            version_group.value,
             '$.version_group.name'
         ) as version_group
 
     from raw_pokemon_moves,
-    json_each(
-        move_json,
-        '$.version_group_details'
-    ) as version_group
+        json_each(
+            raw_pokemon_moves.move_json,
+            '$.version_group_details'
+        ) as version_group
 
 )
 
