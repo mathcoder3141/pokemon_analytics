@@ -11,4 +11,4 @@ select
     max(type_name) filter (where slot = 1) as primary_type_name,
     max(type_name) filter (where slot = 2) as secondary_type_name
 from pokemon_types
-group by 1
+{{ dbt_utils.group_by(n=1) }}

@@ -1,4 +1,4 @@
-with 
+with
 
 src as (
 
@@ -15,12 +15,7 @@ final as (
     select
         pokemon_id,
         type_id,
-        
-        json_extract_string(
-            type_json,
-            '$.type.name'
-        ) as type_name,
-        
+
         cast(
             json_extract(
                 type_json,
@@ -30,8 +25,13 @@ final as (
 
         json_extract_string(
             type_json,
+            '$.type.name'
+        ) as type_name,
+
+        json_extract_string(
+            type_json,
             '$.type.url'
-        ) as type_url,
+        ) as type_url
     from src
 
 )

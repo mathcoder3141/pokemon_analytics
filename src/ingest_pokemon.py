@@ -400,10 +400,16 @@ def main():
         pokemon_index = get_pokemon_index()
         type_index = get_pokemon_types_index()
         move_index = get_pokemon_moves_index()
-        create_raw_table(poke_db)
-        load_raw_pokemon(poke_db, pokemon_index)
-        load_raw_type(poke_db, type_index)
-        load_raw_move(poke_db, move_index)
+        poke_db.begin()
+        try:
+            create_raw_table(poke_db)
+            load_raw_pokemon(poke_db, pokemon_index)
+            load_raw_type(poke_db, type_index)
+            load_raw_move(poke_db, move_index)
+            poke_db.commit()
+        except Exception:
+            poke_db.rollback()
+            raise
 
 if __name__ == "__main__":
     main()
