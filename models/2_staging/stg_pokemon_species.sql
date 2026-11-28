@@ -15,9 +15,55 @@ pokemon_species as (
     select
         pokemon_id,
         species_id,
-        
-        cast(species_json.base_happiness as integer) as base_happiness,
-        cast(species_json.capture_rate as integer) as capture_rate,
+
+        cast(
+            json_extract(
+                species_json,
+                '$.base_happiness'
+            ) as integer
+        ) as base_happiness,
+
+        cast(
+            json_extract(
+                species_json,
+                '$.capture_rate'
+            ) as integer
+        ) as capture_rate,
+
+        cast(
+            json_extract(
+                species_json,
+                '$.has_gender_differences'
+            ) as boolean
+        ) as has_gender_differences,
+
+        cast(
+            json_extract(
+                species_json,
+                '$.hatch_counter'
+            ) as integer
+        ) as hatch_counter,
+
+        cast(
+            json_extract(
+                species_json,
+                '$.is_baby'
+            ) as boolean
+        ) as is_baby,
+
+        cast(
+            json_extract(
+                species_json,
+                '$.is_mythical'
+            ) as boolean
+        ) as is_mythical,
+
+        cast(
+            json_extract(
+                species_json,
+                '$.is_legendary'
+            ) as boolean
+        ) as is_legendary,
 
         json_extract_string(
             species_json,
@@ -34,11 +80,6 @@ pokemon_species as (
             '$.generation.name'
         ) as generation_name,
 
-        cast(species_json.has_gender_differences as boolean) as has_gender_differences,
-        cast(species_json.hatch_counter as integer) as hatch_counter,
-        cast(species_json.is_baby as boolean) as is_baby,
-        cast(species_json.is_mythical as boolean) as is_mythical,
-        cast(species_json.is_legendary as boolean) as is_legendary,
         json_extract_string(
             species_json,
             '$.name'
