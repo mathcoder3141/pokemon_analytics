@@ -1,4 +1,4 @@
-select
+SELECT
     id as pokemon_id,
     name,
 
