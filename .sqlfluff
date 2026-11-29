@@ -7,6 +7,9 @@ exclude_rules = structure.column_order
 [sqlfluff:templater:jinja]
 apply_dbt_builtins = True
 
+[sqlfluff:templater:dbt]
+profiles_dir = .
+
 [sqlfluff:rules:capitalisation.keywords]
 capitalisation_policy = lower
 [sqlfluff:rules:capitalisation.functions]
