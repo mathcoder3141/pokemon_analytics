@@ -1,0 +1,21 @@
+name: sqlfluff
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  sqlfluff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+          cache: pip
+      - name: Installing dbt, SQLFluff, and templater
+        run: pip3 install -r requirements.txt
+      - name: Installing dbt packages
+        run: dbt deps
+      - name: Linting models
+        run: sqlfluff lint models --format github-annotation-native --annotation-level error
