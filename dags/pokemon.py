@@ -64,14 +64,6 @@ def pokemon_pipeline_v1():
         execution_timeout = timedelta(hours = 1)
     )
 
-    dbt_clean = BashOperator(
-        task_id = "dbt_clean",
-        bash_command = f"cd {DBT_PROJECT_DIR} && {DBT_BIN} clean",
-        env = DBT_ENV,
-        append_env = True,
-        retries = 0
-    )
-
     dbt_deps = BashOperator(
         task_id = "dbt_deps",
         bash_command = f"cd {DBT_PROJECT_DIR} && {DBT_BIN} deps",
@@ -80,9 +72,41 @@ def pokemon_pipeline_v1():
         retries = 0
     )
 
-    dbt_build = BashOperator(
-        task_id = "dbt_build",
-        bash_command = f"cd {DBT_PROJECT_DIR} && {DBT_BIN} build",
+    dbt_run_incoming = BashOperator(
+        task_id = "dbt_run_incoming",
+        bash_command = f"cd {DBT_PROJECT_DIR} && {DBT_BIN} run -s 1_incoming",
+        env = DBT_ENV,
+        append_env = True,
+        retries = 0
+    )
+
+    dbt_run_staging = BashOperator(
+        task_id = "dbt_run_incoming",
+        bash_command = f"cd {DBT_PROJECT_DIR} && {DBT_BIN} run -s 2_staging",
+        env = DBT_ENV,
+        append_env = True,
+        retries = 0
+    )
+
+    dbt_run_intermediate = BashOperator(
+        task_id = "dbt_run_intermediate",
+        bash_command = f"cd {DBT_PROJECT_DIR} && {DBT_BIN} run -s 3_intermediate",
+        env = DBT_ENV,
+        append_env = True,
+        retries = 0
+    )
+
+    dbt_run_marts = BashOperator(
+        task_id = "dbt_run_marts",
+        bash_command = f"cd {DBT_PROJECT_DIR} && {DBT_BIN} run -s 4_marts",
+        env = DBT_ENV,
+        append_env = True,
+        retries = 0
+    )
+
+    dbt_test = BashOperator(
+        task_id = "dbt_test",
+        bash_command = f"cd {DBT_PROJECT_DIR} && {DBT_BIN} test",
         env = DBT_ENV,
         append_env = True,
         retries = 0
@@ -96,6 +120,8 @@ def pokemon_pipeline_v1():
         retries = 0
     )
 
-    check_api >> ingest >> dbt_clean >> dbt_deps >> dbt_build >> dbt_docs
+    dbt_layers = dbt_run_incoming >> dbt_run_staging >> dbt_run_intermediate >> dbt_run_marts
+
+    check_api >> ingest >> dbt_deps >> dbt_layers >> dbt_test >> dbt_docs
 
 pokemon_pipeline_v1()
