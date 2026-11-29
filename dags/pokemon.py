@@ -81,7 +81,7 @@ def pokemon_pipeline_v1():
     )
 
     dbt_run_staging = BashOperator(
-        task_id = "dbt_run_incoming",
+        task_id = "dbt_run_staging",
         bash_command = f"cd {DBT_PROJECT_DIR} && {DBT_BIN} run -s 2_staging",
         env = DBT_ENV,
         append_env = True,
@@ -120,8 +120,16 @@ def pokemon_pipeline_v1():
         retries = 0
     )
 
-    dbt_layers = dbt_run_incoming >> dbt_run_staging >> dbt_run_intermediate >> dbt_run_marts
-
-    check_api >> ingest >> dbt_deps >> dbt_layers >> dbt_test >> dbt_docs
+    (
+        check_api
+        >> ingest
+        >> dbt_deps
+        >> dbt_run_incoming 
+        >> dbt_run_staging
+        >> dbt_run_intermediate
+        >> dbt_run_marts
+        >> dbt_test
+        >> dbt_docs
+    )
 
 pokemon_pipeline_v1()
