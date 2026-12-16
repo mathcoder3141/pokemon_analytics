@@ -12,4 +12,4 @@ dags/__pycache__
 .DS_Store
 .vscode/
 dbt_internal_packages/
-data/extract/
+data/
