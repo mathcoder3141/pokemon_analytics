@@ -13,3 +13,5 @@ dags/__pycache__
 .vscode/
 dbt_internal_packages/
 data/
+dags/__pycache__
+.DS_Store
