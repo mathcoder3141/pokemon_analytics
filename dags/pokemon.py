@@ -215,7 +215,7 @@ def pokemon_pipeline():
                     types_data = {
                         "pokemon_id": pokemon_data["id"],
                         "type_id": type_id,
-                        "raw_json": type_info["type"]
+                        "raw_json": type_info
                     }
 
                     pokemon_types_file.write(json.dumps(types_data) + "\n")
@@ -241,7 +241,7 @@ def pokemon_pipeline():
                     moves_data = {
                         "pokemon_id": pokemon_data["id"],
                         "move_id": move_id,
-                        "raw_json": move_info["move"]
+                        "raw_json": move_info
                     }
 
                     pokemon_moves_file.write(json.dumps(moves_data) + "\n")
@@ -268,7 +268,7 @@ def pokemon_pipeline():
                     stats_data = {
                         "pokemon_id": pokemon_data["id"],
                         "stat_id": stat_id,
-                        "raw_json": stat["stat"]
+                        "raw_json": stat
                     }
 
                     pokemon_stats_file.write(json.dumps(stats_data) + "\n")
