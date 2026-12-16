@@ -5,7 +5,7 @@ src as (
     select
         pokemon_id,
         stat_id,
-        stat_json
+        raw_json
     from {{ ref('incoming_pokemon_stats') }}
 
 ),
@@ -18,25 +18,25 @@ final as (
 
         cast(
             json_extract(
-                stat_json,
+                raw_json,
                 '$.base_stat'
             ) as integer
         ) as base_stat,
 
         cast(
             json_extract(
-                stat_json,
+                raw_json,
                 '$.effort'
             ) as integer
         ) as effort,
 
         json_extract_string(
-            stat_json,
+            raw_json,
             '$.stat.name'
         ) as stat_name,
 
         json_extract_string(
-            stat_json,
+            raw_json,
             '$.stat.url'
         ) as stat_url
     from src

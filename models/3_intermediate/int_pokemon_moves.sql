@@ -32,7 +32,7 @@ version_group_details as (
 
     from raw_pokemon_moves,
         json_each(
-            raw_pokemon_moves.move_json,
+            raw_pokemon_moves.raw_json,
             '$.version_group_details'
         ) as version_group
 

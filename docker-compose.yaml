@@ -51,6 +51,7 @@ x-airflow-common:
   # and uncomment the "build" line below, Then run `docker-compose build` to build the images.
   # image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:3.0.0}
   build: .
+  image: pokemon_analytics:latest
   environment:
     &airflow-common-env
     AIRFLOW_CONN_POKEAPI: '{"conn_type":"http","host":"https://pokeapi.co"}'
@@ -78,7 +79,7 @@ x-airflow-common:
     DBT_PROFILES_DIR: /opt/airflow/pokemon_analytics
     DBT_BIN: /opt/airflow/dbt_venv/bin/dbt
     POKEMON_DB_PATH: /opt/airflow/pokemon_analytics/data/pokemon.duckdb
-    PYTHONPATH: /opt/airflow/pokemon/analytics/src
+    PYTHONPATH: /opt/airflow/pokemon_analytics/src
   volumes:
     - ${AIRFLOW_PROJ_DIR:-.}/dags:/opt/airflow/dags
     - ${AIRFLOW_PROJ_DIR:-.}/logs:/opt/airflow/logs
