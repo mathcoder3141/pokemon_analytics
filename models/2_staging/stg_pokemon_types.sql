@@ -5,7 +5,7 @@ src as (
     select
         pokemon_id,
         type_id,
-        type_json
+        raw_json
     from {{ ref('incoming_pokemon_types') }}
 
 ),
@@ -18,18 +18,18 @@ final as (
 
         cast(
             json_extract(
-                type_json,
+                raw_json,
                 '$.slot'
             ) as integer
         ) as slot,
 
         json_extract_string(
-            type_json,
+            raw_json,
             '$.type.name'
         ) as type_name,
 
         json_extract_string(
-            type_json,
+            raw_json,
             '$.type.url'
         ) as type_url
     from src
