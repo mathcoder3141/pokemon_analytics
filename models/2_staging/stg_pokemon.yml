@@ -57,10 +57,14 @@ models:
       - name: type_name
         data_type: varchar
         description: "The name of the Type the referenced Pokémon has."
+        data_tests:
+          - not_null
 
       - name: slot
         data_type: integer
         description: "The order the Pokémon's types are listed in."
+        data_tests:
+          - not_null
 
       - name: type_url
         data_type: varchar
@@ -91,11 +95,15 @@ models:
 
       - name: stat_name
         data_type: varchar
-        description: "The name of a given stat." 
+        description: "The name of a given stat."
+        data_tests:
+          - not_null
 
       - name: base_stat
         data_type: integer
         description: "The base value of the stat."
+        data_tests:
+          - not_null
 
       - name: effort
         data_type: integer

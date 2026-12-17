@@ -295,7 +295,7 @@ def pokemon_pipeline():
                     abilities_data = {
                         "pokemon_id": pokemon_data["id"],
                         "ability_id": ability_id,
-                        "raw_json": ability["ability"]
+                        "raw_json": ability
                     }
 
                     pokemon_abilities_file.write(json.dumps(abilities_data) + "\n")
