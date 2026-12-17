@@ -1,141 +1,166 @@
 # Pokémon Analytics Pipeline
 
-## Overview
+A personal analytics engineering project: a weekly Airflow pipeline that extracts the full [PokeAPI](https://pokeapi.co) dataset, preserves every raw JSON payload in DuckDB, and models it with dbt into a tested, documented dimensional layer.
 
-This project is an end-to-end Analytics Engineering portfolio project built around the public PokeAPI. The goal is to gain hands-on experience with modern data engineering and analytics engineering tools by building a production-inspired data pipeline from scratch.
+The project is built to show how semi-structured API data becomes analytics-ready tables:
 
-Rather than simply consuming an API, this project will demonstrate how data is ingested, stored, transformed, tested, orchestrated, and ultimately exposed for analytics.
-
-## Goals
-
-* Learn API ingestion using Python
-* Store raw API responses in a local analytical database
-* Build data models using dbt
-* Orchestrate the pipeline with Apache Airflow
-* Create analytics-ready tables and dashboards
-* Practice software engineering best practices through incremental development
+- **Raw payloads are preserved.** Nothing is discarded at ingestion.
+- **Nested arrays are split into child-grain records** (types, moves, stats, abilities) keyed to their parent Pokémon, then normalized in dbt.
+- **Loads are idempotent.** Re-running the DAG upserts on primary keys and never duplicates rows.
+- **Models are layered and tested** (incoming, staging, intermediate, marts), with dimensions and bridge tables for many-to-many relationships.
 
 ## Architecture
 
+```
 PokéAPI
+   │  paginated index + detail endpoints (Python, requests)
+   ▼
+JSONL extract files (data/extract/)
+   │  nested arrays split into child-grain records
+   ▼
+DuckDB raw tables (raw_*)     ← idempotent upserts, full payload + loaded_at
+   │
+   ▼
+dbt: 1_incoming → 2_staging → 3_intermediate → 4_marts
+   │
+   ▼
+dbt tests + generated docs
+```
 
-&darr;
+## Repository layout
 
-Python ingestion
+| Path | Purpose |
+| ---- | ------- |
+| `dags/pokemon.py` | The Airflow DAG (`pokemon_elt`): task definitions and dependencies |
+| `src/pokeapi_calls.py` | HTTP helpers: `get_index` (handles pagination via `next`) and `get_record` (single-resource fetch) |
+| `src/make_database.py` | DuckDB connection helper and DDL for the raw tables |
+| `models/` | dbt models, organized by layer |
+| `Dockerfile`, `docker-compose.yaml` | Local Airflow environment |
+| `.sqlfluff` | SQL style rules |
 
-&darr;
+## The DAG
 
-DuckDB — incoming data
+**DAG ID:** `pokemon_elt` | **Schedule:** weekly | **Retries:** 2 (1-minute delay) | **Max active runs:** 1
 
-&darr;
+`max_active_runs` is capped at 1 because DuckDB allows only one process to hold the database file at a time. For the same reason, the raw loads run one after another rather than in parallel.
 
-dbt staging models
+| Stage | Tasks |
+| ----- | ----- |
+| Pre-flight | `check_api`: an HTTP sensor (reschedule mode, 60-second poke, 30-minute timeout) that waits for PokeAPI to respond |
+| Setup | `make_database_and_tables`: creates the raw tables if they don't exist |
+| Extract | `extract_raw_pokemon`, `extract_raw_pokemon_species`, `extract_raw_types`, `extract_raw_moves`: fetch every record and write JSONL files |
+| Prepare | `prepare_raw_pokemon_types`, `_moves`, `_stats`, `_abilities`: split the nested arrays in each Pokémon payload into child-grain records keyed by `pokemon_id` and the entity ID |
+| Load | `load_raw_*`: upsert each JSONL file into its raw table (serialized) |
+| Transform | `dbt_deps` → `dbt_run_incoming` → `dbt_run_staging` → `dbt_run_intermediate` → `dbt_run_marts` → `dbt_test` → `dbt_docs` |
 
-&darr;
+Extract and prepare tasks pass JSONL file paths between tasks, so they need a shared filesystem. That works in the single-node Docker setup used here.
 
-dbt intermediate models
+## Handling semi-structured data
 
-&darr;
+PokeAPI responses are nested JSON: a single Pokémon payload contains arrays of types, moves, stats and abilities, each with its own nested objects.
 
-dbt marts
+1. **Land the raw payload.** The full response for each Pokémon, species, type and move is stored in a `raw_json` column, together with `loaded_at` and `source_url`.
+2. **Split nested arrays into child-grain records.** Python turns each array element into its own record keyed by `(pokemon_id, entity_id)` and loads it into a dedicated raw table. That gives dbt a stable grain to build on.
+3. **Normalize in dbt.** Staging models standardize the raw JSON into relational models, and intermediate models unpack deeper nested relationships.
 
-## Getting Started
+Because the full payload is always retained, models can be rebuilt or extended without calling the API again.
+
+### Idempotency
+
+Every raw load is an `INSERT ... ON CONFLICT DO UPDATE` on the table's primary key, so a re-run updates existing rows instead of duplicating them. Table creation uses `CREATE TABLE IF NOT EXISTS`, and extract files are overwritten on each run.
+
+## Setup
 
 ### Prerequisites
 
-* Python 3.9
-* Git
-* Docker
-* Optional: the [DuckDB CLI](https://duckdb.org/docs/installation/) for exploring the database
+- Python 3.9
+- Git
+- Docker
+- Optional: the [DuckDB CLI](https://duckdb.org/docs/installation/) for exploring the database
 
-### Setup
+### Configuration
 
-```bash
+The DAG reads these environment variables:
+
+| Variable | Purpose | Default |
+| -------- | ------- | ------- |
+| `POKEMON_DB_PATH` | Path to the DuckDB file | none (required) |
+| `POKEMON_PROJECT_DIR` | Project root inside the Airflow container | `/opt/airflow/pokemon_analytics` |
+| `DBT_PROJECT_DIR` | Location of `dbt_project.yml` and `profiles.yml` | same as project root |
+| `DBT_BIN` | Path to the dbt executable | `/opt/airflow/dbt_venv/bin/dbt` |
+
+### Run the pipeline with Airflow (Docker)
+
+```
 git clone https://github.com/mathcoder3141/pokemon_analytics.git
 cd pokemon_analytics
 
-python -m venv .venv
-source .venv/bin/activate
-
-pip install -r requirements.txt
-```
-
-dbt connects to a local DuckDB file, `pokemon.duckdb`, in the project root. Make sure your
-dbt profile (`profiles.yml`) points its `path` at that file.
-
-### Run the workflow
-
-#### Run with Airflow (Docker)
-```
 docker compose up airflow-init
 docker compose up -d
-# UI at localhost:8080, trigger the pokemon_etl DAG
+# UI at localhost:8080, trigger the pokemon_elt DAG
 ```
 
-#### Run manually
+### Run dbt on its own
+
+If the raw tables are already loaded, you can run dbt directly:
+
 ```
-python3 src/ingest_pokemon.py
+python -m venv .venv
+source .venv/bin/activate
+pip install -r dbt-requirements.txt
+
 dbt deps
 dbt build
 ```
 
-`dbt build` runs each model followed by its tests, in dependency order. To run only the
-transformations or only the tests, use `dbt run` or `dbt test`.
+`dbt build` runs each model followed by its tests, in dependency order. dbt connects to the DuckDB file configured in `profiles.yml`.
 
 Each layer lands in its own DuckDB schema:
 
-| Layer          | Schema              |
-|----------------|---------------------|
-| 1_incoming     | `incoming`     |
-| 2_staging      | `staging`      |
+| Layer | Schema |
+| ----- | ------ |
+| 1_incoming | `incoming` |
+| 2_staging | `staging` |
 | 3_intermediate | `intermediate` |
-| 4_marts        | `marts`        |
-
-The queries in [Example Analyses](#example-analyses) run against `marts`.
+| 4_marts | `marts` |
 
 ### Troubleshooting
 
-**`Could not set lock on file ... pokemon.duckdb`**: DuckDB allows only one process to hold
-the database file at a time. Close any open DuckDB CLI session, notebook or SQL client before
-running ingestion or dbt, and the reverse.
+**`Could not set lock on file ... pokemon.duckdb`**: DuckDB allows only one process to hold the database file at a time. Close any open DuckDB CLI session, notebook or SQL client before running the DAG or dbt.
 
-## Data Model
+## Data model
 
 Models are organized into four layers:
 
-| Layer                 | Purpose                                                 | Examples
-|-----------------------|---------------------------------------------------------|-----------------------------------------------------------
-| 1_incoming     | Retain ingested API data and source payloads                   | incoming_pokemon, incoming_moves, incoming_types
-| 2_staging      | Standardize source data into relational models                 | stg_pokemon, stg_pokemon_moves, stg_pokemon_species
-| 3_intermediate | Apply reusable transformations and unpack nested relationships | int_pokemon_moves, int_type_damage_relations
-| 4_marts        | Expose analytical dimensions and relationship models           | dim_pokemon, dim_moves, dim_pokemon_stats, dim_type_effectiveness, bridge_pokemon_moves
+| Layer | Purpose | Examples |
+| ----- | ------- | -------- |
+| 1_incoming | Retain ingested API data and source payloads | incoming_pokemon, incoming_moves, incoming_types |
+| 2_staging | Standardize source data into relational models | stg_pokemon, stg_pokemon_moves, stg_pokemon_species |
+| 3_intermediate | Apply reusable transformations and unpack nested relationships | int_pokemon_moves, int_type_damage_relations |
+| 4_marts | Expose analytical dimensions and relationship models | dim_pokemon, dim_moves, dim_pokemon_stats, dim_type_effectiveness, bridge_pokemon_moves |
 
 The marts distinguish entities from relationships. For example, `dim_moves` describes moves, while `bridge_pokemon_moves` represents the moves a Pokémon can learn.
 
 `dim_type_effectiveness` describes the type matchup multiplier between an attacking move type and a defending Pokémon type. It represents type effectiveness, not the complete damage calculation for an individual move.
 
-## Data Quality and Documentation
+## Data quality and documentation
 
-The dbt project uses model and column descriptions alongside data tests to document and validate its data contracts.
+Model and column descriptions document the dbt project, and data tests validate it:
 
-Testing includes:
-
-- Unique and non-null checks for key columns
-- Composite uniqueness checks for relationship tables
+- Unique and non-null checks on key columns
+- Composite uniqueness checks on relationship tables
 - Relationship checks between related models
-- Accepted-value checks for categorical attributes
+- Accepted-value checks on categorical attributes
 
-The intended grain of each model determines which uniqueness tests are appropriate. For example, a Pokémon-to-move relationship has a different grain and purpose from the move dimension.
+The intended grain of each model determines which uniqueness tests apply. For example, a Pokémon-to-move relationship has a different grain and purpose from the move dimension.
 
-## Example Analyses
+## Example analyses
 
-The marts can answer questions like these directly. All queries below count each
-species once, using its base form (the lowest `pokemon_id`), because `dim_pokemon` also
-contains alternate forms such as Mega evolutions and cosmetic variants.
+The marts answer questions like these directly. All queries count each species once, using its base form (the lowest `pokemon_id`), because `dim_pokemon` also contains alternate forms such as Mega evolutions and cosmetic variants.
 
 ### 1. Which Pokémon type has the highest average base stats?
 
-```sql
+```
 with base_forms as (
     select species_id, min(pokemon_id) as pokemon_id
     from marts.dim_pokemon
@@ -164,7 +189,7 @@ limit 5;
 ```
 
 | type_name | species_count | avg_base_stat_total |
-|-----------|--------------:|--------------------:|
+| --------- | ------------- | ------------------- |
 | dragon    | 70            | 504.8               |
 | steel     | 65            | 479.7               |
 | fighting  | 73            | 467.1               |
@@ -175,7 +200,7 @@ Dual-type species count toward both of their types.
 
 ### 2. How have Pokémon changed across generations?
 
-```sql
+```
 with base_forms as (
     select species_id, min(pokemon_id) as pokemon_id
     from marts.dim_pokemon
@@ -197,7 +222,7 @@ order by min(b.species_id);
 ```
 
 | generation_name | species_count | avg_base_stat_total | avg_attack | avg_speed |
-|-----------------|--------------:|--------------------:|-----------:|----------:|
+| --------------- | ------------- | ------------------- | ---------- | --------- |
 | generation-i    | 151           | 407.6               | 72.9       | 69.1      |
 | generation-ii   | 100           | 407.2               | 68.3       | 61.4      |
 | generation-iii  | 135           | 403.7               | 73.1       | 61.6      |
@@ -208,12 +233,11 @@ order by min(b.species_id);
 | generation-viii | 96            | 439.2               | 82.9       | 68.9      |
 | generation-ix   | 120           | 457.4               | 82.4       | 75.5      |
 
-Average base stats were flat through the first three generations and have trended
-upward since, with Generation IX highest at 457.4.
+Average base stats were flat through the first three generations and have trended upward since, with Generation IX highest at 457.4.
 
 ### 3. Which type combinations are the rarest?
 
-```sql
+```
 with base_forms as (
     select species_id, min(pokemon_id) as pokemon_id
     from marts.dim_pokemon
@@ -244,176 +268,31 @@ limit 5;
 ```
 
 | combo          | species_count |
-|----------------|--------------:|
+| -------------- | ------------- |
 | bug/dragon     | 0             |
 | bug/normal     | 0             |
 | dragon/fairy   | 0             |
 | electric/fire  | 0             |
 | electric/grass | 0             |
 
-Of the 153 possible dual-type combinations, 17 have no species at all. Combinations are
-treated as unordered, so Fire/Flying and Flying/Fire are the same.
+Of the 153 possible dual-type combinations, 17 have no species at all. Combinations are treated as unordered, so Fire/Flying and Flying/Fire are the same.
 
-## Technology Stack
+## Technology stack
 
-| Component            | Technology                        |
-| -------------------- | --------------------------------- |
-| Programming Language | Python                            |
-| API                  | PokeAPI                           |
-| Data Warehouse       | DuckDB                            |
-| Transformation       | dbt Core                          |
-| Containerization     | Docker, Docker Compose            |
-| Orchestration        | Apache Airflow                    |
-| Version Control      | Git & GitHub                      |
-| Dashboarding         | TBD (Metabase or Apache Superset) |
+| Component | Technology |
+| --------- | ---------- |
+| Language | Python |
+| Source | PokeAPI |
+| Warehouse | DuckDB |
+| Transformation | dbt Core |
+| Orchestration | Apache Airflow 3 |
+| Containerization | Docker, Docker Compose |
+| Linting | SQLFluff |
+| Version control and CI | Git, GitHub, GitHub Actions |
 
----
+## Design decisions and known limitations
 
-# Development Progress
-
-## ✅ Phase 1 – Retrieve Pokémon Index
-
-### Objective
-
-Retrieve every available Pokémon from the PokeAPI, regardless of how many pages of results exist.
-
-### What was implemented
-
-* Connected to the PokeAPI using the `requests` library.
-* Implemented pagination using the API's `next` field.
-* Collected every Pokémon into a single Python list.
-* Extracted each Pokémon's:
-
-  * Name
-  * Detail endpoint URL
-
-The result of this phase is a complete Pokémon index that can be used to retrieve detailed information for each Pokémon.
-
-### Current Flow
-
-```
-PokeAPI
-    ↓
-Retrieve paginated Pokémon index
-    ↓
-Python List
-[
-    {
-        "name": "...",
-        "url": "..."
-    }
-]
-```
-
----
-
-# Upcoming Milestones
-
-## ✅ Phase 2 – Retrieve Pokémon Details
-
-For each Pokémon returned by the index:
-
-* Request the detailed Pokémon endpoint
-* Retrieve the complete JSON payload
-* Validate successful responses
-
-Expected output:
-
-```
-Pokemon Index
-        ↓
-For each Pokémon
-        ↓
-GET detail endpoint
-        ↓
-Complete Pokémon JSON
-```
-
----
-
-## ✅ Phase 3 – Store Raw Data in DuckDB
-
-Objectives:
-
-* Create a local DuckDB database
-* Create raw ingestion tables
-* Store each Pokémon's complete JSON response
-* Preserve the original API response for downstream transformations
-
----
-
-## ✅ Phase 4 – Build dbt Models
-
-Create staging models that normalize the raw JSON into analytical tables.
-
-Potential models include:
-
-* `stg_pokemon`
-* `stg_pokemon_types`
-* `stg_pokemon_abilities`
-* `stg_pokemon_moves`
-* `stg_pokemon_stats`
-* `stg_pokemon_species`
-
----
-
-## ✅ Phase 5 – Analytics Models
-
-Build dimensional models including:
-
-* `dim_pokemon`
-* `dim_pokemon_types`
-* `dim_type_effectiveness`
-* Bridge tables for many-to-many relationships
-
----
-
-## ⏳ Phase 6 – Airflow Orchestration (v1 is done)
-
-Create an Airflow DAG to automate:
-
-1. Retrieve Pokémon index
-2. Retrieve Pokémon details
-3. Load raw data
-4. Execute dbt models
-5. Run data quality tests
-6. Refresh analytics outputs
-
-Future versions of this DAG will feature a separate task for steps 1 - 3. As of writing the DAG is:
-    1. Using a Sensor to check if the PokeAPI is online.
-    2. Steps 1 - 3.
-    3. Cleaning the dbt workspace.
-    4. Installing dbt packages.
-    5. Materializing dbt models and running the test suite.
-    6. Updating the docs.
-
----
-
-## ⏳ Phase 7 – Dashboards
-
-Develop dashboards to answer questions such as:
-
-* Which Pokémon type has the highest average stats?
-* How have Pokémon changed across generations?
-* Which type combinations are the rarest?
-* What abilities appear most frequently?
-* Distribution of Pokémon by generation and type
-
----
-
-# Long-Term Vision
-
-The objective is to simulate a production Analytics Engineering workflow using a publicly available dataset.
-
-By the end of the project, the pipeline should demonstrate:
-
-* REST API ingestion
-* Data warehouse design
-* Raw data preservation
-* Data transformation with dbt
-* Workflow orchestration with Airflow
-* Data quality testing
-* Analytical modeling
-* Dashboard creation
-
-This project is intended to mirror the architecture and practices commonly used by modern Analytics Engineering teams while providing a fun and engaging dataset to explore.
+- **Full refresh, not incremental.** Every run re-fetches the entire API with sequential requests. That is fine at this size. At larger scale it would need incremental extraction with watermarks, parallel workers, and object storage in place of local files.
+- **Upserts do not remove deleted records.** Raw tables are updated in place, so a record removed from the API would remain in the warehouse until the tables are rebuilt.
+- **Single-writer warehouse.** DuckDB's file lock is why loads are serialized and why only one DAG run can be active at a time.
+- **No dashboard layer yet.** The example analyses above run directly against the marts.
