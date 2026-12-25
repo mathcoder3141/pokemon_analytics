@@ -4,7 +4,7 @@ import os
 from airflow.sdk import dag, task
 from datetime import datetime, timedelta, timezone
 from airflow.providers.http.sensors.http import HttpSensor
-from pokeapi_calls import get_index, get_record
+from pokeapi_calls import get_index, get_record, normalize_url
 from make_database import make_database, make_tables
 
 PROJECT_DIR = os.environ.get("POKEMON_PROJECT_DIR", "/opt/airflow/pokemon_analytics")
@@ -80,7 +80,13 @@ def pokemon_pipeline():
             for index, pokemon in enumerate(pokemon_index, start=1):
                 print(f"Extracting {index}/{total}: {pokemon['name']}")
                 
-                pokemon_response = get_record(pokemon["url"])
+                pokemon_response = get_record(
+                    url = pokemon["url"],
+                    required_keys=['id', 'name']
+                )
+
+                if pokemon_response is None:
+                    continue
 
                 pokemon_id = pokemon_response['id']
                 pokemon_name = pokemon_response['name']
@@ -90,7 +96,7 @@ def pokemon_pipeline():
                     "id": pokemon_id,
                     "name": pokemon_name,
                     "raw_json": pokemon_response,
-                    "source_url": source_url
+                    "source_url": normalize_url(source_url)
                 }
 
                 pokemon_file.write(json.dumps(pokemon_data) + "\n")
@@ -117,7 +123,13 @@ def pokemon_pipeline():
                     print(f"Extracting {index}/{total}: {pokemon_data['name']}")
                     
                     species_url = pokemon_data["raw_json"]["species"]["url"]
-                    species_response = get_record(species_url)
+                    species_response = get_record(
+                        url = species_url,
+                        required_keys=['id', 'name']
+                    )
+
+                    if species_response is None:
+                        continue
                     
                     pokemon_id = pokemon_data["id"]
                     species_id = species_response['id']
@@ -127,7 +139,7 @@ def pokemon_pipeline():
                         "species_id": species_id,
                         "pokemon_id": pokemon_id,
                         "raw_json": species_response,
-                        "source_url": source_url
+                        "source_url": normalize_url(source_url)
                     }
 
                     species_file.write(json.dumps(species_data) + "\n")
@@ -148,7 +160,13 @@ def pokemon_pipeline():
             for index, type in enumerate(type_index, start=1):
                 print(f"Extracting {index} / {total}: {type['name']}")
                 type_url = type['url']
-                type_details = get_record(type_url)
+                type_details = get_record(
+                    url = type_url,
+                    required_keys=['id', 'name']
+                )
+
+                if type_details is None:
+                    continue
 
                 type_id = type_details['id']
                 type_name = type_details['name']
@@ -158,7 +176,7 @@ def pokemon_pipeline():
                     "id" : type_id,
                     "name" : type_name,
                     "raw_json": type_details,
-                    "source_url": type_url
+                    "source_url": normalize_url(type_url)
                 }
 
                 type_file.write(json.dumps(type_data) + "\n")
@@ -179,7 +197,13 @@ def pokemon_pipeline():
             for index, move in enumerate(move_index, start=1):
                 print(f"Extracting {index} / {total}: {move['name']}")
                 move_url = move['url']
-                move_details = get_record(move_url)
+                move_details = get_record(
+                    url = move_url,
+                    required_keys=['id', 'name']
+                )
+
+                if move_details is None:
+                    continue
 
                 move_id = move_details['id']
                 move_name = move_details['name']
@@ -189,7 +213,7 @@ def pokemon_pipeline():
                     "id" : move_id,
                     "name" : move_name,
                     "raw_json": move_details,
-                    "source_url": move_url
+                    "source_url": normalize_url(move_url)
                 }
 
                 move_file.write(json.dumps(move_data) + "\n")
