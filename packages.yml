@@ -10,6 +10,3 @@ packages:
 
   - package: metaplane/dbt_expectations
     version: 0.10.10
-
-  - package: "Matts52/dbt_orphan"
-    version: [">=0.1.0"]
